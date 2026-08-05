@@ -1,0 +1,1614 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="配信アーカイブ動画のタイムスタンプを効率的に作成・出力するツール">
+  <title>Timestamp Tool - 配信アーカイブ用タイムスタンプ作成ツール</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    /* ===== CSS Custom Properties ===== */
+    :root {
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: 'JetBrains Mono', 'Consolas', monospace;
+
+      /* Light Theme */
+      --bg-primary: #f8f9fc;
+      --bg-secondary: #ffffff;
+      --bg-card: #ffffff;
+      --bg-card-hover: #f1f3f8;
+      --bg-input: #f4f5f9;
+      --bg-input-focus: #ffffff;
+      --text-primary: #1a1d2e;
+      --text-secondary: #5a5f7a;
+      --text-muted: #9498b3;
+      --border-color: #e2e4ef;
+      --border-focus: #6366f1;
+      --accent-primary: #6366f1;
+      --accent-primary-hover: #4f46e5;
+      --accent-primary-light: #eef2ff;
+      --accent-clip: #10b981;
+      --accent-clip-hover: #059669;
+      --accent-clip-light: #ecfdf5;
+      --accent-danger: #ef4444;
+      --accent-danger-hover: #dc2626;
+      --accent-danger-light: #fef2f2;
+      --accent-pause: #f59e0b;
+      --accent-pause-hover: #d97706;
+      --accent-copy: #8b5cf6;
+      --accent-copy-hover: #7c3aed;
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
+      --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08);
+      --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.12);
+      --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.06);
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --radius-xl: 20px;
+      --transition-fast: 150ms ease;
+      --transition-normal: 250ms ease;
+    }
+
+    [data-theme="dark"] {
+      --bg-primary: #0f1119;
+      --bg-secondary: #1a1d2e;
+      --bg-card: #1e2135;
+      --bg-card-hover: #262a42;
+      --bg-input: #262a42;
+      --bg-input-focus: #2d3250;
+      --text-primary: #e8eaf0;
+      --text-secondary: #9498b3;
+      --text-muted: #5a5f7a;
+      --border-color: #2d3250;
+      --border-focus: #818cf8;
+      --accent-primary: #818cf8;
+      --accent-primary-hover: #6366f1;
+      --accent-primary-light: rgba(129, 140, 248, 0.12);
+      --accent-clip: #34d399;
+      --accent-clip-hover: #10b981;
+      --accent-clip-light: rgba(52, 211, 153, 0.12);
+      --accent-danger: #f87171;
+      --accent-danger-hover: #ef4444;
+      --accent-danger-light: rgba(248, 113, 113, 0.12);
+      --accent-pause: #fbbf24;
+      --accent-pause-hover: #f59e0b;
+      --accent-copy: #a78bfa;
+      --accent-copy-hover: #8b5cf6;
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.2);
+      --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.3);
+      --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.4);
+      --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.25);
+    }
+
+    /* ===== Reset & Base ===== */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      font-size: 16px;
+      -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background-color: var(--bg-primary);
+      color: var(--text-primary);
+      line-height: 1.6;
+      min-height: 100vh;
+      transition: background-color var(--transition-normal), color var(--transition-normal);
+    }
+
+    /* ===== Focus Styles ===== */
+    *:focus-visible {
+      outline: 3px solid var(--border-focus);
+      outline-offset: 2px;
+      border-radius: var(--radius-sm);
+    }
+
+    button:focus-visible {
+      outline: 3px solid var(--border-focus);
+      outline-offset: 2px;
+    }
+
+    /* ===== Layout ===== */
+    .app-container {
+      max-width: 640px;
+      margin: 0 auto;
+      padding: 24px 16px 80px;
+    }
+
+    /* ===== Header ===== */
+    .app-header {
+      text-align: center;
+      margin-bottom: 32px;
+    }
+
+    .app-title {
+      font-size: 1.125rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+
+    .app-title-icon {
+      display: inline-block;
+      margin-right: 6px;
+      font-style: normal;
+    }
+
+    /* ===== Timer Section ===== */
+    .timer-section {
+      background: var(--bg-secondary);
+      border-radius: var(--radius-xl);
+      padding: 36px 24px 28px;
+      text-align: center;
+      box-shadow: var(--shadow-md);
+      border: 1px solid var(--border-color);
+      margin-bottom: 24px;
+      transition: background-color var(--transition-normal), border-color var(--transition-normal);
+    }
+
+    .timer-display-wrapper {
+      position: relative;
+      display: inline-block;
+      margin-bottom: 8px;
+    }
+
+    .timer-display {
+      font-family: var(--font-mono);
+      font-size: 4rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      letter-spacing: 0.04em;
+      line-height: 1.1;
+      transition: color var(--transition-normal);
+    }
+
+    .timer-input {
+      font-family: var(--font-mono);
+      font-size: 4rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      letter-spacing: 0.04em;
+      line-height: 1.1;
+      background: var(--bg-input);
+      border: 2px solid var(--border-focus);
+      border-radius: var(--radius-md);
+      text-align: center;
+      width: 320px;
+      padding: 4px 8px;
+      display: none;
+      transition: color var(--transition-normal), background-color var(--transition-normal);
+    }
+
+    .timer-input:focus {
+      outline: none;
+      box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.2);
+    }
+
+    .timer-status {
+      font-size: 0.8rem;
+      font-weight: 500;
+      color: var(--text-muted);
+      margin-bottom: 20px;
+      height: 20px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      transition: color var(--transition-fast);
+    }
+
+    .timer-status.running {
+      color: var(--accent-clip);
+    }
+
+    .timer-status.paused {
+      color: var(--accent-pause);
+    }
+
+    .timer-editable-hint {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-top: -4px;
+      margin-bottom: 16px;
+      opacity: 0;
+      transition: opacity var(--transition-fast);
+    }
+
+    .timer-display-wrapper.editable .timer-editable-hint,
+    .timer-display-wrapper:hover .timer-editable-hint {
+      opacity: 1;
+    }
+
+    .timer-display-wrapper.editable {
+      cursor: pointer;
+    }
+
+    .timer-display-wrapper.editable .timer-display {
+      border-bottom: 2px dashed var(--text-muted);
+      padding-bottom: 2px;
+    }
+
+    /* ===== Buttons ===== */
+    .btn {
+      font-family: var(--font-sans);
+      font-weight: 600;
+      border: none;
+      cursor: pointer;
+      border-radius: var(--radius-md);
+      transition: all var(--transition-fast);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .btn:active {
+      transform: scale(0.97);
+    }
+
+    .btn-main {
+      display: block;
+      width: 100%;
+      max-width: 280px;
+      margin: 0 auto 12px;
+      padding: 16px 24px;
+      font-size: 1.125rem;
+      letter-spacing: 0.04em;
+      color: #fff;
+    }
+
+    .btn-start {
+      background: linear-gradient(135deg, var(--accent-primary), var(--accent-primary-hover));
+      box-shadow: 0 4px 14px rgba(99, 102, 241, 0.35);
+    }
+
+    .btn-start:hover {
+      box-shadow: 0 6px 20px rgba(99, 102, 241, 0.45);
+      transform: translateY(-1px);
+    }
+
+    .btn-clip {
+      background: linear-gradient(135deg, var(--accent-clip), var(--accent-clip-hover));
+      box-shadow: 0 4px 14px rgba(16, 185, 129, 0.35);
+    }
+
+    .btn-clip:hover {
+      box-shadow: 0 6px 20px rgba(16, 185, 129, 0.45);
+      transform: translateY(-1px);
+    }
+
+    .btn-sub-group {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+    }
+
+    .btn-sub {
+      padding: 10px 20px;
+      font-size: 0.875rem;
+      border-radius: var(--radius-sm);
+      min-width: 100px;
+    }
+
+    .btn-pause {
+      background: var(--accent-pause);
+      color: #fff;
+    }
+
+    .btn-pause:hover {
+      background: var(--accent-pause-hover);
+    }
+
+    .btn-resume {
+      background: var(--accent-primary);
+      color: #fff;
+    }
+
+    .btn-resume:hover {
+      background: var(--accent-primary-hover);
+    }
+
+    .btn-reset {
+      background: var(--bg-input);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-color);
+    }
+
+    .btn-reset:hover {
+      background: var(--accent-danger-light);
+      color: var(--accent-danger);
+      border-color: var(--accent-danger);
+    }
+
+    /* ===== Shortcut Hint ===== */
+    .shortcut-hint {
+      text-align: center;
+      margin-top: 16px;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    .shortcut-hint kbd {
+      display: inline-block;
+      padding: 2px 8px;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      background: var(--bg-input);
+      border: 1px solid var(--border-color);
+      border-radius: 4px;
+      box-shadow: 0 1px 0 var(--border-color);
+      margin: 0 2px;
+    }
+
+    /* ===== Clips Section ===== */
+    .clips-section {
+      margin-bottom: 24px;
+    }
+
+    .clips-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+
+    .clips-title {
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .clips-count {
+      font-size: 0.8rem;
+      font-weight: 500;
+      color: var(--text-muted);
+      background: var(--bg-input);
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+
+    .clips-empty {
+      text-align: center;
+      padding: 48px 24px;
+      color: var(--text-muted);
+      font-size: 0.9rem;
+    }
+
+    .clips-empty-icon {
+      font-size: 2.5rem;
+      margin-bottom: 12px;
+      opacity: 0.5;
+    }
+
+    /* ===== Clip Card ===== */
+    .clip-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      margin-bottom: 8px;
+      box-shadow: var(--shadow-card);
+      transition: all var(--transition-fast);
+      position: relative;
+      animation: cardSlideIn 0.3s ease;
+    }
+
+    @keyframes cardSlideIn {
+      from {
+        opacity: 0;
+        transform: translateY(-12px) scale(0.98);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    .clip-card:hover {
+      background: var(--bg-card-hover);
+    }
+
+    .clip-card:focus {
+      outline: 3px solid var(--border-focus);
+      outline-offset: 2px;
+      background: var(--bg-card-hover);
+    }
+
+    .clip-card-inner {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .clip-time {
+      font-family: var(--font-mono);
+      font-size: 1.1rem;
+      font-weight: 600;
+      color: var(--accent-primary);
+      min-width: 90px;
+      flex-shrink: 0;
+    }
+
+    .clip-time-input {
+      font-family: var(--font-mono);
+      font-size: 1.1rem;
+      font-weight: 600;
+      color: var(--accent-primary);
+      background: var(--bg-input);
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      padding: 4px 8px;
+      width: 110px;
+      flex-shrink: 0;
+      transition: border-color var(--transition-fast);
+    }
+
+    .clip-time-input:focus {
+      outline: none;
+      border-color: var(--border-focus);
+      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
+    }
+
+    .clip-memo-input {
+      flex: 1;
+      font-family: var(--font-sans);
+      font-size: 0.9rem;
+      color: var(--text-primary);
+      background: var(--bg-input);
+      border: 1px solid transparent;
+      border-radius: 6px;
+      padding: 8px 12px;
+      min-width: 0;
+      transition: all var(--transition-fast);
+    }
+
+    .clip-memo-input::placeholder {
+      color: var(--text-muted);
+    }
+
+    .clip-memo-input:focus {
+      outline: none;
+      border-color: var(--border-focus);
+      background: var(--bg-input-focus);
+      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
+    }
+
+    .clip-delete-btn {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      padding: 6px;
+      border-radius: 6px;
+      font-size: 1.1rem;
+      line-height: 1;
+      transition: all var(--transition-fast);
+      flex-shrink: 0;
+    }
+
+    .clip-delete-btn:hover {
+      color: var(--accent-danger);
+      background: var(--accent-danger-light);
+    }
+
+    .clip-delete-btn:focus-visible {
+      outline: 2px solid var(--accent-danger);
+      outline-offset: 1px;
+    }
+
+    /* ===== Action Bar (Copy) ===== */
+    .action-bar {
+      margin-bottom: 24px;
+    }
+
+    .btn-copy {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      padding: 14px 20px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      background: var(--accent-copy);
+      color: #fff;
+      border-radius: var(--radius-md);
+      box-shadow: 0 4px 14px rgba(139, 92, 246, 0.3);
+    }
+
+    .btn-copy:hover {
+      background: var(--accent-copy-hover);
+      box-shadow: 0 6px 20px rgba(139, 92, 246, 0.4);
+      transform: translateY(-1px);
+    }
+
+    .btn-copy.copied {
+      background: var(--accent-clip);
+      box-shadow: 0 4px 14px rgba(16, 185, 129, 0.35);
+    }
+
+    .btn-copy:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      transform: none;
+      box-shadow: none;
+    }
+
+    /* ===== Footer ===== */
+    .app-footer {
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding-top: 16px;
+      border-top: 1px solid var(--border-color);
+    }
+
+    .btn-footer {
+      padding: 10px 18px;
+      font-size: 0.8rem;
+      font-weight: 500;
+      background: var(--bg-input);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-sm);
+    }
+
+    .btn-footer:hover {
+      background: var(--bg-card-hover);
+      border-color: var(--text-muted);
+    }
+
+    .btn-footer .footer-icon {
+      margin-right: 4px;
+    }
+
+    /* ===== Toast Notification ===== */
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(80px);
+      background: var(--bg-card);
+      color: var(--text-primary);
+      padding: 12px 24px;
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-lg);
+      border: 1px solid var(--border-color);
+      font-size: 0.9rem;
+      font-weight: 500;
+      z-index: 1000;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+      pointer-events: auto;
+    }
+
+    /* ===== Responsive ===== */
+    @media (max-width: 480px) {
+      .app-container {
+        padding: 16px 12px 72px;
+      }
+
+      .timer-section {
+        padding: 28px 16px 24px;
+        border-radius: var(--radius-lg);
+      }
+
+      .timer-display, .timer-input {
+        font-size: 2.8rem;
+      }
+
+      .timer-input {
+        width: 240px;
+      }
+
+      .btn-main {
+        max-width: 100%;
+        padding: 14px 20px;
+      }
+
+      .btn-sub {
+        padding: 8px 14px;
+        min-width: 80px;
+        font-size: 0.8rem;
+      }
+
+      .clip-card-inner {
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .clip-memo-input {
+        width: 100%;
+        order: 3;
+      }
+
+      .clip-time-input {
+        width: 100px;
+        font-size: 1rem;
+      }
+
+      .clip-delete-btn {
+        margin-left: auto;
+      }
+    }
+
+    /* ===== Scrollbar ===== */
+    ::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: var(--border-color);
+      border-radius: 3px;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+      background: var(--text-muted);
+    }
+
+    /* ===== Confirmation Dialog ===== */
+    .dialog-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.5);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 999;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity var(--transition-normal);
+    }
+
+    .dialog-overlay.show {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .dialog-box {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-lg);
+      padding: 28px;
+      max-width: 380px;
+      width: 90%;
+      box-shadow: var(--shadow-lg);
+      text-align: center;
+      transform: scale(0.95);
+      transition: transform var(--transition-normal);
+    }
+
+    .dialog-overlay.show .dialog-box {
+      transform: scale(1);
+    }
+
+    .dialog-icon {
+      font-size: 2rem;
+      margin-bottom: 12px;
+    }
+
+    .dialog-title {
+      font-size: 1.1rem;
+      font-weight: 600;
+      margin-bottom: 8px;
+      color: var(--text-primary);
+    }
+
+    .dialog-message {
+      font-size: 0.9rem;
+      color: var(--text-secondary);
+      margin-bottom: 20px;
+    }
+
+    .dialog-actions {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+    }
+
+    .dialog-actions .btn {
+      padding: 10px 24px;
+      font-size: 0.9rem;
+      min-width: 100px;
+    }
+
+    .btn-confirm-danger {
+      background: var(--accent-danger);
+      color: #fff;
+    }
+
+    .btn-confirm-danger:hover {
+      background: var(--accent-danger-hover);
+    }
+
+    .btn-cancel {
+      background: var(--bg-input);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-color);
+    }
+
+    .btn-cancel:hover {
+      background: var(--bg-card-hover);
+    }
+  </style>
+</head>
+<body>
+  <div class="app-container">
+    <!-- Header -->
+    <header class="app-header">
+      <h1 class="app-title"><i class="app-title-icon">⏱</i>Timestamp Tool</h1>
+    </header>
+
+    <!-- Timer -->
+    <section class="timer-section" id="timerSection">
+      <div class="timer-display-wrapper editable" id="timerWrapper">
+        <div class="timer-display" id="timerDisplay" tabindex="0" role="button" aria-label="タイマー。クリックして時間を編集">00:00:00</div>
+        <input type="text" class="timer-input" id="timerInput" aria-label="タイマー時間の編集" maxlength="8" placeholder="00:00:00">
+      </div>
+      <div class="timer-editable-hint" id="editableHint">クリックして時間を編集</div>
+      <div class="timer-status" id="timerStatus">停止中</div>
+
+      <button class="btn btn-main btn-start" id="mainBtn" aria-label="スタート">
+        スタート
+      </button>
+
+      <div class="btn-sub-group">
+        <button class="btn btn-sub btn-pause" id="pauseBtn" aria-label="一時停止" disabled>
+          一時停止
+        </button>
+        <button class="btn btn-sub btn-reset" id="resetBtn" aria-label="リセット">
+          リセット
+        </button>
+      </div>
+
+      <div class="shortcut-hint">
+        <kbd>Space</kbd> クリップ ／ <kbd>↑</kbd><kbd>↓</kbd> カード移動 ／ <kbd>Enter</kbd> メモ入力
+      </div>
+    </section>
+
+    <!-- Clips -->
+    <section class="clips-section" id="clipsSection">
+      <div class="clips-header">
+        <h2 class="clips-title">タイムスタンプ一覧</h2>
+        <span class="clips-count" id="clipsCount">0 件</span>
+      </div>
+      <div id="clipsList">
+        <div class="clips-empty" id="clipsEmpty">
+          <div class="clips-empty-icon">📋</div>
+          タイマー稼働中に<kbd>Space</kbd>キーまたは「クリップ」ボタンで<br>タイムスタンプを記録できます
+        </div>
+      </div>
+    </section>
+
+    <!-- Copy Button -->
+    <div class="action-bar">
+      <button class="btn btn-copy" id="copyBtn" disabled aria-label="すべてのタイムスタンプをコピー">
+        <span id="copyBtnIcon">📋</span>
+        <span id="copyBtnText">タイムスタンプをコピー</span>
+      </button>
+    </div>
+
+    <!-- Footer -->
+    <footer class="app-footer">
+      <button class="btn btn-footer" id="themeToggleBtn" aria-label="テーマ切り替え">
+        <span class="footer-icon" id="themeIcon">🌙</span> <span id="themeLabel">ダークモード</span>
+      </button>
+      <button class="btn btn-footer" id="clearCacheBtn" aria-label="データを初期化">
+        <span class="footer-icon">🗑️</span> データ初期化
+      </button>
+    </footer>
+  </div>
+
+  <!-- Confirmation Dialog -->
+  <div class="dialog-overlay" id="dialogOverlay" role="dialog" aria-modal="true">
+    <div class="dialog-box">
+      <div class="dialog-icon" id="dialogIcon">⚠️</div>
+      <div class="dialog-title" id="dialogTitle">確認</div>
+      <div class="dialog-message" id="dialogMessage">本当に実行しますか？</div>
+      <div class="dialog-actions">
+        <button class="btn btn-cancel" id="dialogCancelBtn">キャンセル</button>
+        <button class="btn btn-confirm-danger" id="dialogConfirmBtn">実行</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // ===== State =====
+    const state = {
+      timerMs: 0,         // 現在のタイマー値 (ミリ秒)
+      isRunning: false,
+      isPaused: false,
+      clips: [],          // { id, time (ms), memo }
+      theme: 'light',
+      focusedCardIndex: -1,
+    };
+
+    // 最後にフォーカスされていた要素を追跡
+    let lastFocusedElement = null;
+
+    // WASD / 方向キーを統一的な方向に変換（入力モード外でのみ使用）
+    function normalizeDirection(key) {
+      switch (key) {
+        case 'ArrowUp': case 'w': case 'W': return 'up';
+        case 'ArrowDown': case 's': case 'S': return 'down';
+        case 'ArrowLeft': case 'a': case 'A': return 'left';
+        case 'ArrowRight': case 'd': case 'D': return 'right';
+        default: return null;
+      }
+    }
+
+    // フォーカス可能な要素を「行」単位で取得
+    // 各行は配列。行内に複数要素がある場合は左右キーで移動する
+    function getFocusRows() {
+      const rows = [];
+      rows.push([timerDisplay]);       // 行0: タイマー
+      rows.push([mainBtn]);            // 行1: スタート/クリップ
+      // 行2: 一時停止/再開 + リセット（横並び）
+      const subRow = [];
+      if (!pauseBtn.disabled) subRow.push(pauseBtn);
+      subRow.push(resetBtn);
+      rows.push(subRow);
+      // 行3+: クリップカード（各1行）
+      const cards = clipsList.querySelectorAll('.clip-card');
+      cards.forEach(c => rows.push([c]));
+      // 最終行: コピーボタン
+      rows.push([copyBtn]);
+      return rows;
+    }
+
+    // フォーカス行内のフラットリスト（フォーカス追跡用）
+    function getAllFocusableElements() {
+      return getFocusRows().flat();
+    }
+
+    // フォーカスを追跡
+    document.addEventListener('focusin', (e) => {
+      const all = getAllFocusableElements();
+      if (all.includes(e.target)) {
+        lastFocusedElement = e.target;
+      }
+    });
+
+    let timerInterval = null;
+    let lastTickTime = null;
+
+    // ===== DOM Elements =====
+    const $ = (sel) => document.querySelector(sel);
+    const timerDisplay = $('#timerDisplay');
+    const timerInput = $('#timerInput');
+    const timerWrapper = $('#timerWrapper');
+    const editableHint = $('#editableHint');
+    const timerStatus = $('#timerStatus');
+    const mainBtn = $('#mainBtn');
+    const pauseBtn = $('#pauseBtn');
+    const resetBtn = $('#resetBtn');
+    const clipsList = $('#clipsList');
+    const clipsEmpty = $('#clipsEmpty');
+    const clipsCount = $('#clipsCount');
+    const copyBtn = $('#copyBtn');
+    const copyBtnText = $('#copyBtnText');
+    const copyBtnIcon = $('#copyBtnIcon');
+    const themeToggleBtn = $('#themeToggleBtn');
+    const themeIcon = $('#themeIcon');
+    const clearCacheBtn = $('#clearCacheBtn');
+    const toast = $('#toast');
+    const dialogOverlay = $('#dialogOverlay');
+    const dialogTitle = $('#dialogTitle');
+    const dialogMessage = $('#dialogMessage');
+    const dialogIcon = $('#dialogIcon');
+    const dialogConfirmBtn = $('#dialogConfirmBtn');
+    const dialogCancelBtn = $('#dialogCancelBtn');
+
+    // ===== Utilities =====
+    function msToHMS(ms) {
+      const totalSeconds = Math.floor(ms / 1000);
+      const h = Math.floor(totalSeconds / 3600);
+      const m = Math.floor((totalSeconds % 3600) / 60);
+      const s = totalSeconds % 60;
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function hmsToMs(hms) {
+      const parts = hms.split(':');
+      if (parts.length !== 3) return null;
+      const [h, m, s] = parts.map(Number);
+      if ([h, m, s].some(isNaN) || h < 0 || m < 0 || m > 59 || s < 0 || s > 59) return null;
+      return (h * 3600 + m * 60 + s) * 1000;
+    }
+
+    function generateId() {
+      return Date.now().toString(36) + Math.random().toString(36).substr(2, 5);
+    }
+
+    // ===== Toast =====
+    let toastTimeout = null;
+    function showToast(message, duration = 2500) {
+      toast.textContent = message;
+      toast.classList.add('show');
+      if (toastTimeout) clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        toast.classList.remove('show');
+      }, duration);
+    }
+
+    // ===== Dialog =====
+    function showDialog(icon, title, message, confirmText = '実行') {
+      return new Promise((resolve) => {
+        dialogIcon.textContent = icon;
+        dialogTitle.textContent = title;
+        dialogMessage.textContent = message;
+        dialogConfirmBtn.textContent = confirmText;
+        dialogOverlay.classList.add('show');
+
+        const dialogBtns = [dialogCancelBtn, dialogConfirmBtn];
+
+        const cleanup = () => {
+          dialogOverlay.classList.remove('show');
+          dialogConfirmBtn.removeEventListener('click', onConfirm);
+          dialogCancelBtn.removeEventListener('click', onCancel);
+          dialogOverlay.removeEventListener('click', onOverlayClick);
+          document.removeEventListener('keydown', onDialogKeydown);
+        };
+
+        const onConfirm = () => { cleanup(); resolve(true); };
+        const onCancel = () => { cleanup(); resolve(false); };
+        const onOverlayClick = (e) => { if (e.target === dialogOverlay) { cleanup(); resolve(false); } };
+
+        // ダイアログ内の方向キー・WASD操作
+        const onDialogKeydown = (e) => {
+          const dir = normalizeDirection(e.key);
+          if (dir === 'left' || dir === 'right') {
+            e.preventDefault();
+            const currentIdx = dialogBtns.indexOf(document.activeElement);
+            if (dir === 'right' && currentIdx < dialogBtns.length - 1) {
+              dialogBtns[currentIdx + 1].focus();
+            } else if (dir === 'left' && currentIdx > 0) {
+              dialogBtns[currentIdx - 1].focus();
+            } else if (currentIdx === -1) {
+              dialogBtns[0].focus();
+            }
+          }
+        };
+
+        dialogConfirmBtn.addEventListener('click', onConfirm);
+        dialogCancelBtn.addEventListener('click', onCancel);
+        dialogOverlay.addEventListener('click', onOverlayClick);
+        document.addEventListener('keydown', onDialogKeydown);
+
+        dialogCancelBtn.focus();
+      });
+    }
+
+    // ===== Timer Display Update =====
+    function updateTimerDisplay() {
+      timerDisplay.textContent = msToHMS(state.timerMs);
+    }
+
+    function updateTimerStatus() {
+      timerStatus.classList.remove('running', 'paused');
+      if (state.isRunning && !state.isPaused) {
+        timerStatus.textContent = '記録中';
+        timerStatus.classList.add('running');
+      } else if (state.isPaused) {
+        timerStatus.textContent = '一時停止中';
+        timerStatus.classList.add('paused');
+      } else {
+        timerStatus.textContent = '停止中';
+      }
+    }
+
+    function updateEditableState() {
+      // タイマーは常にクリック/Enterで編集を試みられる（稼働中は確認ダイアログ）
+      timerWrapper.classList.add('editable');
+      if ((!state.isRunning && state.timerMs === 0) || state.isPaused) {
+        editableHint.textContent = 'クリックして時間を編集';
+      } else if (state.isRunning) {
+        editableHint.textContent = 'クリックして時間を編集（タイマー停止が必要）';
+      } else {
+        editableHint.textContent = '';
+      }
+    }
+
+    function updateButtonStates() {
+      if (!state.isRunning) {
+        // Stopped
+        mainBtn.textContent = 'スタート';
+        mainBtn.className = 'btn btn-main btn-start';
+        mainBtn.setAttribute('aria-label', 'スタート');
+        pauseBtn.disabled = true;
+        pauseBtn.textContent = '一時停止';
+        pauseBtn.className = 'btn btn-sub btn-pause';
+      } else if (state.isPaused) {
+        // Paused
+        mainBtn.textContent = 'クリップ';
+        mainBtn.className = 'btn btn-main btn-clip';
+        mainBtn.setAttribute('aria-label', 'クリップ');
+        pauseBtn.disabled = false;
+        pauseBtn.textContent = '再開';
+        pauseBtn.className = 'btn btn-sub btn-resume';
+      } else {
+        // Running
+        mainBtn.textContent = 'クリップ';
+        mainBtn.className = 'btn btn-main btn-clip';
+        mainBtn.setAttribute('aria-label', 'クリップ');
+        pauseBtn.disabled = false;
+        pauseBtn.textContent = '一時停止';
+        pauseBtn.className = 'btn btn-sub btn-pause';
+      }
+    }
+
+    // ===== Timer Logic =====
+    function startTimer() {
+      state.isRunning = true;
+      state.isPaused = false;
+      lastTickTime = performance.now();
+      timerInterval = setInterval(() => {
+        const now = performance.now();
+        state.timerMs += now - lastTickTime;
+        lastTickTime = now;
+        updateTimerDisplay();
+      }, 100);
+      updateTimerStatus();
+      updateButtonStates();
+      updateEditableState();
+      exitTimerEdit();
+      saveState();
+    }
+
+    function pauseTimer() {
+      if (!state.isRunning || state.isPaused) return;
+      state.isPaused = true;
+      clearInterval(timerInterval);
+      timerInterval = null;
+      updateTimerStatus();
+      updateButtonStates();
+      updateEditableState();
+      saveState();
+    }
+
+    function resumeTimer() {
+      if (!state.isPaused) return;
+      state.isPaused = false;
+      lastTickTime = performance.now();
+      timerInterval = setInterval(() => {
+        const now = performance.now();
+        state.timerMs += now - lastTickTime;
+        lastTickTime = now;
+        updateTimerDisplay();
+      }, 100);
+      updateTimerStatus();
+      updateButtonStates();
+      updateEditableState();
+      exitTimerEdit();
+      saveState();
+    }
+
+    function resetTimer() {
+      state.isRunning = false;
+      state.isPaused = false;
+      state.timerMs = 0;
+      clearInterval(timerInterval);
+      timerInterval = null;
+      lastTickTime = null;
+      updateTimerDisplay();
+      updateTimerStatus();
+      updateButtonStates();
+      updateEditableState();
+      saveState();
+    }
+
+    // ===== Timer Direct Edit =====
+    let isTimerEditing = false;
+
+    async function enterTimerEdit() {
+      const canEditDirectly = (!state.isRunning && state.timerMs === 0) || state.isPaused;
+
+      if (!canEditDirectly) {
+        if (state.isRunning && !state.isPaused) {
+          // タイマー稼働中 → 停止確認ダイアログ
+          const confirmed = await showDialog(
+            '⏱',
+            'タイマーを停止しますか？',
+            'タイマーの時間を編集するには、タイマーを停止する必要があります。',
+            'はい'
+          );
+          if (!confirmed) {
+            timerDisplay.focus();
+            return;
+          }
+          // タイマーを一時停止してから編集モードへ
+          pauseTimer();
+        } else {
+          return;
+        }
+      }
+
+      isTimerEditing = true;
+      timerInput.value = msToHMS(state.timerMs);
+      timerDisplay.style.display = 'none';
+      timerInput.style.display = 'inline-block';
+      timerInput.focus();
+      timerInput.select();
+    }
+
+    function exitTimerEdit(applyValue = false) {
+      if (!isTimerEditing) return;
+      isTimerEditing = false;
+
+      if (applyValue) {
+        const ms = hmsToMs(timerInput.value.trim());
+        if (ms !== null) {
+          state.timerMs = ms;
+          updateTimerDisplay();
+          saveState();
+        } else {
+          showToast('⚠️ 時間の形式が正しくありません（HH:MM:SS）');
+        }
+      }
+
+      timerInput.style.display = 'none';
+      timerDisplay.style.display = 'inline';
+    }
+
+    timerDisplay.addEventListener('click', () => enterTimerEdit());
+    timerDisplay.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        enterTimerEdit();
+      }
+      // Space はグローバルハンドラに任せる（クリップ用）
+    });
+
+    timerInput.addEventListener('blur', () => exitTimerEdit(true));
+    timerInput.addEventListener('keydown', (e) => {
+      e.stopPropagation(); // グローバルハンドラと競合しないように
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        exitTimerEdit(true);
+        timerDisplay.focus();
+      } else if (e.key === 'Escape') {
+        exitTimerEdit(false);
+        timerDisplay.focus();
+      }
+    });
+
+    // ===== Clip Logic =====
+    function createClip() {
+      if (!state.isRunning) return;
+
+      const clip = {
+        id: generateId(),
+        time: state.timerMs,
+        memo: '',
+      };
+      state.clips.unshift(clip);
+      renderClips();
+      saveState();
+
+      // Focus the new card
+      requestAnimationFrame(() => {
+        const firstCard = clipsList.querySelector('.clip-card');
+        if (firstCard) {
+          state.focusedCardIndex = 0;
+          firstCard.focus();
+        }
+      });
+    }
+
+    function deleteClip(id) {
+      state.clips = state.clips.filter(c => c.id !== id);
+      renderClips();
+      saveState();
+    }
+
+    function updateClipTime(id, newTimeStr) {
+      const ms = hmsToMs(newTimeStr.trim());
+      if (ms !== null) {
+        const clip = state.clips.find(c => c.id === id);
+        if (clip) {
+          clip.time = ms;
+          saveState();
+        }
+      }
+    }
+
+    function updateClipMemo(id, memo) {
+      const clip = state.clips.find(c => c.id === id);
+      if (clip) {
+        clip.memo = memo;
+        saveState();
+      }
+    }
+
+    // ===== Render Clips =====
+    function renderClips() {
+      const cards = clipsList.querySelectorAll('.clip-card');
+      cards.forEach(c => c.remove());
+
+      if (state.clips.length === 0) {
+        clipsEmpty.style.display = '';
+        copyBtn.disabled = true;
+      } else {
+        clipsEmpty.style.display = 'none';
+        copyBtn.disabled = false;
+      }
+
+      clipsCount.textContent = `${state.clips.length} 件`;
+
+      state.clips.forEach((clip, index) => {
+        const card = document.createElement('div');
+        card.className = 'clip-card';
+        card.setAttribute('tabindex', '0');
+        card.setAttribute('role', 'listitem');
+        card.setAttribute('data-clip-id', clip.id);
+        card.setAttribute('data-clip-index', index);
+        card.setAttribute('aria-label', `クリップ ${msToHMS(clip.time)}`);
+
+        card.innerHTML = `
+          <div class="clip-card-inner">
+            <input type="text" class="clip-time-input" value="${msToHMS(clip.time)}" aria-label="時間" data-field="time" maxlength="8">
+            <input type="text" class="clip-memo-input" value="${escapeHtml(clip.memo)}" placeholder="メモを入力..." aria-label="メモ" data-field="memo">
+            <button class="clip-delete-btn" aria-label="削除" title="このクリップを削除">✕</button>
+          </div>
+        `;
+
+        // Event: Delete
+        card.querySelector('.clip-delete-btn').addEventListener('click', (e) => {
+          e.stopPropagation();
+          deleteClip(clip.id);
+        });
+
+        // Event: Time change
+        const timeInput = card.querySelector('.clip-time-input');
+        timeInput.addEventListener('change', () => updateClipTime(clip.id, timeInput.value));
+        timeInput.addEventListener('blur', () => updateClipTime(clip.id, timeInput.value));
+
+        // Event: Memo change
+        const memoInput = card.querySelector('.clip-memo-input');
+        memoInput.addEventListener('input', () => updateClipMemo(clip.id, memoInput.value));
+
+        // メモ入力中のEnterで入力モード終了 → カードにフォーカス
+        memoInput.addEventListener('keydown', (e) => {
+          e.stopPropagation(); // グローバルハンドラとの競合回避
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            card.focus();
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            card.focus();
+          }
+        });
+
+        // 時間入力もstopPropagation
+        timeInput.addEventListener('keydown', (e) => {
+          e.stopPropagation();
+          if (e.key === 'Enter' || e.key === 'Escape') {
+            e.preventDefault();
+            card.focus();
+          }
+        });
+
+        // Event: Card keydown (Enter → メモ入力、Delete)
+        card.addEventListener('keydown', handleCardKeydown);
+
+        clipsList.appendChild(card);
+      });
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    // ===== Card Keyboard Navigation =====
+    function handleCardKeydown(e) {
+      const card = e.currentTarget;
+      // 方向キーはグローバルハンドラで処理するのでここではEnterとDeleteだけ
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const memoInput = card.querySelector('.clip-memo-input');
+        if (memoInput) memoInput.focus();
+      } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (document.activeElement === card) {
+          const allCards = Array.from(clipsList.querySelectorAll('.clip-card'));
+          const currentIndex = allCards.indexOf(card);
+          const clipId = card.getAttribute('data-clip-id');
+          deleteClip(clipId);
+          requestAnimationFrame(() => {
+            const remaining = Array.from(clipsList.querySelectorAll('.clip-card'));
+            if (remaining.length > 0) {
+              const focusIdx = Math.min(currentIndex, remaining.length - 1);
+              remaining[focusIdx].focus();
+            }
+          });
+        }
+      }
+    }
+
+    // ===== Global Keyboard Shortcuts =====
+    document.addEventListener('keydown', (e) => {
+      const active = document.activeElement;
+      const isInInput = active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable);
+      const isOnButton = active && active.tagName === 'BUTTON';
+      const isInDialog = dialogOverlay.classList.contains('show');
+
+      // ダイアログ表示中は方向キー以外のグローバル操作を無効化
+      // （方向キーはダイアログ側のハンドラで処理される）
+      if (isInDialog) return;
+
+      // ===== 方向キー / WASD: グローバルフォーカスナビゲーション =====
+      const dir = normalizeDirection(e.key);
+      if (dir) {
+        // 入力モード中はキーを通常動作させる
+        if (isInInput) return;
+
+        e.preventDefault();
+        const rows = getFocusRows();
+        if (rows.length === 0) return;
+
+        // 現在のフォーカス位置を行・列で特定
+        let curRow = -1, curCol = -1;
+        for (let r = 0; r < rows.length; r++) {
+          const c = rows[r].indexOf(active);
+          if (c !== -1) {
+            curRow = r;
+            curCol = c;
+            break;
+          }
+        }
+
+        // フォーカスがどこにもない場合、最後にフォーカスしていた場所に戻す
+        if (curRow === -1) {
+          if (lastFocusedElement) {
+            for (let r = 0; r < rows.length; r++) {
+              const c = rows[r].indexOf(lastFocusedElement);
+              if (c !== -1) {
+                lastFocusedElement.focus();
+                return;
+              }
+            }
+          }
+          // 記憶もない場合は先頭（タイマー）にフォーカス
+          rows[0][0].focus();
+          return;
+        }
+
+        let nextRow = curRow;
+        let nextCol = curCol;
+
+        if (dir === 'down') {
+          nextRow = Math.min(curRow + 1, rows.length - 1);
+          nextCol = Math.min(curCol, rows[nextRow].length - 1);
+        } else if (dir === 'up') {
+          nextRow = Math.max(curRow - 1, 0);
+          nextCol = Math.min(curCol, rows[nextRow].length - 1);
+        } else if (dir === 'right') {
+          if (curCol < rows[curRow].length - 1) {
+            nextCol = curCol + 1;
+          }
+          // 行末では動かない
+        } else if (dir === 'left') {
+          if (curCol > 0) {
+            nextCol = curCol - 1;
+          }
+          // 行頭では動かない
+        }
+
+        rows[nextRow][nextCol].focus();
+        return;
+      }
+
+      // ===== Space key: Clip shortcut =====
+      if (e.key === ' ' || e.code === 'Space') {
+        if (isInInput) return;
+
+        // ボタン上：タイマー稼働中はクリップ、それ以外はブラウザ標準動作
+        if (isOnButton) {
+          if (state.isRunning) {
+            e.preventDefault();
+            createClip();
+          }
+          return;
+        }
+
+        e.preventDefault();
+        if (state.isRunning) {
+          createClip();
+        }
+      }
+
+      // ===== Escape: 入力モードを抜ける =====
+      if (e.key === 'Escape') {
+        if (isInInput) {
+          const parentCard = active.closest('.clip-card');
+          if (parentCard) {
+            parentCard.focus();
+          } else {
+            active.blur();
+          }
+        }
+      }
+    });
+
+    // ===== Button Events =====
+    mainBtn.addEventListener('click', () => {
+      if (!state.isRunning) {
+        startTimer();
+      } else {
+        createClip();
+      }
+    });
+
+    pauseBtn.addEventListener('click', () => {
+      if (state.isPaused) {
+        resumeTimer();
+      } else {
+        pauseTimer();
+      }
+    });
+
+    resetBtn.addEventListener('click', async () => {
+      if (state.clips.length > 0 || state.timerMs > 0) {
+        const confirmed = await showDialog('⚠️', 'タイマーリセット', 'タイマーをリセットしますか？（クリップデータは保持されます）', 'リセット');
+        if (!confirmed) return;
+      }
+      resetTimer();
+      showToast('⏱ タイマーをリセットしました');
+    });
+
+    // ===== Copy =====
+    copyBtn.addEventListener('click', async () => {
+      if (state.clips.length === 0) return;
+
+      // Sort ascending (oldest first) by time
+      const sorted = [...state.clips].sort((a, b) => a.time - b.time);
+      const text = sorted.map(c => `${msToHMS(c.time)} ${c.memo}`).join('\n');
+
+      try {
+        await navigator.clipboard.writeText(text);
+        copyBtn.classList.add('copied');
+        copyBtnIcon.textContent = '✅';
+        copyBtnText.textContent = 'コピーしました！';
+        showToast('📋 タイムスタンプをクリップボードにコピーしました');
+
+        setTimeout(() => {
+          copyBtn.classList.remove('copied');
+          copyBtnIcon.textContent = '📋';
+          copyBtnText.textContent = 'タイムスタンプをコピー';
+        }, 2000);
+      } catch (err) {
+        showToast('⚠️ コピーに失敗しました');
+      }
+    });
+
+    // ===== Theme Toggle =====
+    function setTheme(theme) {
+      state.theme = theme;
+      document.documentElement.setAttribute('data-theme', theme);
+      const themeLabel = document.getElementById('themeLabel');
+      if (theme === 'dark') {
+        themeIcon.textContent = '☀️';
+        themeLabel.textContent = 'ライトモード';
+      } else {
+        themeIcon.textContent = '🌙';
+        themeLabel.textContent = 'ダークモード';
+      }
+      localStorage.setItem('ts-tool-theme', theme);
+    }
+
+    themeToggleBtn.addEventListener('click', () => {
+      setTheme(state.theme === 'light' ? 'dark' : 'light');
+    });
+
+    // ===== Clear Cache =====
+    clearCacheBtn.addEventListener('click', async () => {
+      const confirmed = await showDialog(
+        '🗑️',
+        'データ初期化',
+        'すべてのクリップデータとタイマー状態を削除しますか？この操作は取り消せません。',
+        '初期化する'
+      );
+      if (!confirmed) return;
+
+      localStorage.removeItem('ts-tool-state');
+      state.clips = [];
+      resetTimer();
+      renderClips();
+      showToast('🗑️ データを初期化しました');
+    });
+
+    // ===== Persistence (localStorage) =====
+    const STORAGE_KEY = 'ts-tool-state';
+
+    function saveState() {
+      const data = {
+        timerMs: state.timerMs,
+        isRunning: state.isRunning,
+        isPaused: state.isPaused,
+        clips: state.clips,
+        savedAt: Date.now(),
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const data = JSON.parse(raw);
+
+        state.clips = data.clips || [];
+        state.timerMs = data.timerMs || 0;
+
+        // If it was running, calculate elapsed time and resume
+        if (data.isRunning && !data.isPaused && data.savedAt) {
+          const elapsed = Date.now() - data.savedAt;
+          state.timerMs += elapsed;
+          state.isRunning = true;
+          state.isPaused = false;
+          // Auto-resume the interval
+          lastTickTime = performance.now();
+          timerInterval = setInterval(() => {
+            const now = performance.now();
+            state.timerMs += now - lastTickTime;
+            lastTickTime = now;
+            updateTimerDisplay();
+          }, 100);
+        } else if (data.isRunning && data.isPaused) {
+          state.isRunning = true;
+          state.isPaused = true;
+        }
+
+        updateTimerDisplay();
+        updateTimerStatus();
+        updateButtonStates();
+        updateEditableState();
+        renderClips();
+      } catch (e) {
+        console.warn('Failed to load state:', e);
+      }
+    }
+
+    // ===== beforeunload Warning =====
+    window.addEventListener('beforeunload', (e) => {
+      if (state.clips.length > 0 || state.isRunning) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    });
+
+    // ===== Init =====
+    function init() {
+      // Load theme
+      const savedTheme = localStorage.getItem('ts-tool-theme');
+      if (savedTheme) {
+        setTheme(savedTheme);
+      }
+
+      // Load state
+      loadState();
+    }
+
+    init();
+  </script>
+</body>
+</html>
